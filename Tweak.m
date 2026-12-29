@@ -38,8 +38,11 @@ static void load_hosts(void) {
     FILE *f = fopen("/var/jb/etc/linuxdo_bypass_hosts", "r");
     if (f) {
         char line[128];
-        while (n < 4 && getline(line, sizeof(line), f) > 0) {
+        char *lp = line;
+        size_t cap = sizeof(line);
+        while (n < 4 && getline(&lp, &cap, f) > 0) {
             if (line[0] && line[0] != '#') { snprintf(fake_hosts[n], 64, "%s", line); n++; }
+            lp = line; cap = sizeof(line);
         }
         fclose(f);
     }
