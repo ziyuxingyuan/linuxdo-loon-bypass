@@ -23,7 +23,7 @@ static void ld_log(NSString *msg) {
     static NSFileHandle *fh = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *p = @"/var/jb/tmp/linuxdo_bypass.log";
+        NSString *p = [NSTemporaryDirectory() stringByAppendingPathComponent:@"linuxdo_bypass.log"];
         [[NSFileManager defaultManager] createFileAtPath:p contents:nil attributes:nil];
         fh = [NSFileHandle fileHandleForWritingAtPath:p];
     });
