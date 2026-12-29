@@ -38,7 +38,7 @@ static void load_hosts(void) {
     FILE *f = fopen("/var/jb/etc/linuxdo_bypass_hosts", "r");
     if (f) {
         char line[128];
-        while (n < 4 && fgetline(line, sizeof(line), f) != NULL) {
+        while (n < 4 && getline(line, sizeof(line), f) > 0) {
             if (line[0] && line[0] != '#') { snprintf(fake_hosts[n], 64, "%s", line); n++; }
         }
         fclose(f);
@@ -63,14 +63,12 @@ static int is_loon_fake_ipv4(const char *ip) {
 
 static int linuxdo_connect(int fd, const struct sockaddr *addr, socklen_t len) {
     char ipbuf[128]; ipbuf[0] = 0;
-    int rewrited = 0;
     if (fd >= 0 && addr != NULL && addr->sa_family == AF_INET && len >= sizeof(struct sockaddr_in)) {
         struct sockaddr_in *sin = (struct sockaddr_in *)addr;
         inet_ntop(AF_INET, &sin->sin_addr, ipbuf, sizeof(ipbuf));
         if (is_loon_fake_ipv4(ipbuf)) {
             const char *tgt = fake_hosts[0];
             inet_pton(AF_INET, tgt, (void *)&sin->sin_addr);
-            rewrited = 1;
             ld_log("rewrited connect fd=%d %s -> %s", fd, ipbuf, tgt);
         }
     }
