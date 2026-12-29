@@ -1,0 +1,9 @@
+Package: com.linuxdo.loonbypass
+Name: LinuxDoBypass
+Version: 0.0.1
+Architecture: iphoneos-arm64
+Description: Bind LINUX DO sockets to en0 so only this App bypasses Loon TUN.
+Maintainer: LinuxDoBypass
+Author: LinuxDoBypass
+Section: Tweaks
+Depends: firmware (>= 15.0)
