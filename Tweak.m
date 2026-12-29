@@ -1,4 +1,4 @@
-// LINUX DO (org.linuxdo.community) 单独绕过 Loon TUN
+// LinuxDoBypass v2: 只对 LINUX DO 把 Loon 假 IP (198.18.0.0/15) 改写成 doh.pub 真实 IP，绑 en0 直出
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -14,11 +14,9 @@
 #ifndef IP_BOUND_IF
 #define IP_BOUND_IF 25
 #endif
-#ifndef IPV6_BOUND_IF
-#define IPV6_BOUND_IF 36
-#endif
 
 static int (*orig_connect)(int, const struct sockaddr *, socklen_t);
+static char fake_hosts[4][64];
 
 static void ld_log(const char *fmt, ...) {
     const char *tmp = getenv("TMPDIR");
@@ -35,35 +33,58 @@ static void ld_log(const char *fmt, ...) {
     fclose(f);
 }
 
+static void load_hosts(void) {
+    int n = 0;
+    FILE *f = fopen("/var/jb/etc/linuxdo_bypass_hosts", "r");
+    if (f) {
+        char line[128];
+        while (n < 4 && fgetline(line, sizeof(line), f) != NULL) {
+            if (line[0] && line[0] != '#') { snprintf(fake_hosts[n], 64, "%s", line); n++; }
+        }
+        fclose(f);
+    }
+    if (n == 0) {
+        snprintf(fake_hosts[0], 64, "1.12.12.12");
+        snprintf(fake_hosts[1], 64, "120.53.53.53");
+        n = 2;
+    }
+    fake_hosts[n][0] = 0;
+}
+
 static int physical_if_index(void) {
     int idx = if_nametoindex("en0");
     if (idx == 0) idx = if_nametoindex("en1");
     return idx;
 }
 
+static int is_loon_fake_ipv4(const char *ip) {
+    return ip[0]=='1' && ip[1]=='9' && ip[2]=='8' && ip[3]=='.' && ip[4]=='1' && ip[5]=='8' && ip[6]=='.';
+}
+
 static int linuxdo_connect(int fd, const struct sockaddr *addr, socklen_t len) {
-    if (fd >= 0 && addr != NULL) {
-        int idx = physical_if_index();
-        char peer[128] = "?";
-        if (addr->sa_family == AF_INET && len >= sizeof(struct sockaddr_in)) {
-            const struct sockaddr_in *sin = (const struct sockaddr_in *)addr;
-            inet_ntop(AF_INET, &sin->sin_addr, peer, sizeof(peer));
-            int rc = setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &idx, sizeof(idx));
-            ld_log("connect fd=%d %s:%d if=%d rc=%d err=%d", fd, peer, ntohs(sin->sin_port), idx, rc, errno);
-        } else if (addr->sa_family == AF_INET6 && len >= sizeof(struct sockaddr_in6)) {
-            const struct sockaddr_in6 *sin6 = (const struct sockaddr_in6 *)addr;
-            char buf[INET6_ADDRSTRLEN];
-            inet_ntop(AF_INET6, &sin6->sin6_addr, buf, sizeof(buf));
-            snprintf(peer, sizeof(peer), "[%s]", buf);
-            int rc = setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &idx, sizeof(idx));
-            ld_log("connect fd=%d %s:%d if=%d rc=%d err=%d", fd, peer, ntohs(sin6->sin6_port), idx, rc, errno);
+    char ipbuf[128]; ipbuf[0] = 0;
+    int rewrited = 0;
+    if (fd >= 0 && addr != NULL && addr->sa_family == AF_INET && len >= sizeof(struct sockaddr_in)) {
+        struct sockaddr_in *sin = (struct sockaddr_in *)addr;
+        inet_ntop(AF_INET, &sin->sin_addr, ipbuf, sizeof(ipbuf));
+        if (is_loon_fake_ipv4(ipbuf)) {
+            const char *tgt = fake_hosts[0];
+            inet_pton(AF_INET, tgt, (void *)&sin->sin_addr);
+            rewrited = 1;
+            ld_log("rewrited connect fd=%d %s -> %s", fd, ipbuf, tgt);
         }
+    }
+    int idx = physical_if_index();
+    if (fd >= 0) {
+        int rc = setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &idx, sizeof(idx));
+        ld_log("connect fd=%d ip=%s if=%d rc=%d", fd, ipbuf, idx, rc);
     }
     return orig_connect(fd, addr, len);
 }
 
 __attribute__((constructor)) static void linuxdo_bypass_init(void) {
-    ld_log("init start pid=%d en0=%d", getpid(), physical_if_index());
+    load_hosts();
+    ld_log("init start pid=%d en0=%d host0=%s host1=%s", getpid(), physical_if_index(), fake_hosts[0], fake_hosts[1]);
     struct rebinding rebindings[] = {
         { "connect", (void *)linuxdo_connect, (void **)&orig_connect }
     };
