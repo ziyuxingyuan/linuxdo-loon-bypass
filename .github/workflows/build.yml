@@ -5,7 +5,7 @@ on:
     branches: [ main ]
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Install Theos and ldid
@@ -16,15 +16,6 @@ jobs:
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
       - name: Build deb
         run: make package
-      - name: Commit deb
-        run: |
-          mkdir -p artifacts
-          cp packages/*.deb artifacts/
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add artifacts
-          git commit -m "Build deb [skip ci]" || true
-          git push || true
       - uses: actions/upload-artifact@v4
         with:
           name: LinuxDoBypass-deb
