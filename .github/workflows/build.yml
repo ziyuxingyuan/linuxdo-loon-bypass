@@ -11,7 +11,8 @@ jobs:
       - name: Install Theos and ldid
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          brew install ldid
+          curl -fsSL -o "$HOME/theos/bin/ldid" https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
+          chmod +x "$HOME/theos/bin/ldid"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
       - name: Build deb
         run: make package
